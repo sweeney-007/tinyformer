@@ -171,6 +171,43 @@ Sample after 600 steps (RoPE model, prompt `    def __init__(self`):
 It's not correct code yet, but after 2.5 minutes it has learned indentation,
 docstrings, `self.` and `return`.
 
+### Vocabulary size: 1K to 16K BPE
+
+Same corpus, same `tiny` model, 2,000 steps of 4,096 tokens, 3 seeds per size.
+Only the BPE vocabulary changes. Each tokenizer is trained on the training
+split only. Reproduce with the commands in [`vocab_size.py`](vocab_size.py).
+
+| Vocabulary | Val bits/char | Δ vs 2K | Chars per token | Context (chars) | Embedding share | Rare tokens (<10 uses) |
+|---|---|---|---|---|---|---|
+| 1K | 1.768 ± 0.003 | +0.098 | 2.73 | 349 | 16% | 16% |
+| **2K** (default) | **1.670 ± 0.002** | — | 3.16 | 404 | 26% | 10% |
+| 4K | 1.633 ± 0.005 | −0.037 | 3.53 | 452 | 41% | 10% |
+| **8K** | **1.604 ± 0.007** | **−0.065** | 3.81 | 488 | 57% | 28% |
+| 16K | 1.637 ± 0.002 | −0.033 | 4.00 | 512 | 73% | 71% |
+
+![vocabulary size](docs/results/vocab_size.png)
+
+What stands out:
+- **The curve is U-shaped, with the best result at 8K.** Going from 1K to 8K
+  gains 0.16 bits/char. 16K is worse again, 0.033 behind 8K, which is about
+  five times the seed-to-seed spread.
+- **16K leads early, then falls behind.** It is best until about step 700.
+  After that, 71% of its tokens have appeared fewer than 10 times in training,
+  so their embeddings barely learn. Meanwhile the merges add only 5% more
+  characters per token (4.00 vs 3.81).
+- **Larger vocabularies also see more code.** They pack more characters into
+  each 128-token window and into each training step (8.4 epochs at 1K vs 12.8
+  at 16K). So this measures the full effect of choosing a vocabulary at a
+  fixed token budget, not vocabulary size alone.
+- **The cost is parameters and speed.** At 16K, embeddings are 73% of the
+  model (2.9M against 0.94M at 1K), and training is 1.5× slower (687 s vs
+  469 s per run). The transformer layers are the same size at every
+  vocabulary (0.79M).
+
+Caveats: this is one small model at 2,000 steps, with validation still
+improving at the end of every run. A larger model or a longer run would
+likely move the best vocabulary size upward.
+
 ## µP and mixture-of-experts at scale
 
 The second set of experiments asks two questions that matter when training
